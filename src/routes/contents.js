@@ -8,6 +8,7 @@ import {
   ratingSchema,
 } from '../schemas/index.js';
 import { contents, nextId } from '../data/store.js';
+import { saveContent, removeContent } from '../data/db.js';
 import { analyzeVideo } from '../services/aiClient.js';
 import { renderContent } from '../services/renderClient.js';
 
@@ -22,6 +23,7 @@ async function runAnalysis(item) {
   item.error = null;
   item.result = null;
   item.videoUrl = null;
+  await saveContent(item);
 
   // true bila item dihapus atau ada analisis yang lebih baru
   const stale = () => item.runId !== runId || contents.get(item.id) !== item;
@@ -31,6 +33,7 @@ async function runAnalysis(item) {
     if (stale()) return;
     item.result = result;
     item.progress = 70;
+    await saveContent(item);
 
     // Render gagal tidak menggagalkan konten: naskah dan caption tetap tampil.
     try {
@@ -44,6 +47,7 @@ async function runAnalysis(item) {
     if (stale()) return;
     item.status = 'berhasil';
     item.progress = 100;
+    await saveContent(item);
   } catch (err) {
     if (stale()) return;
     console.error(`[analisis ${item.id}] gagal:`, err.message);
@@ -53,6 +57,7 @@ async function runAnalysis(item) {
       code: 'AI_SERVICE_ERROR',
       message: 'Analisis video gagal. Silakan coba lagi.',
     };
+    await saveContent(item);
   }
 }
 
@@ -113,19 +118,21 @@ router.get('/:id', (req, res) => {
   res.json(view(getOr404(req.params.id)));
 });
 
-router.patch('/:id', validate(contentPatchSchema), (req, res) => {
+router.patch('/:id', validate(contentPatchSchema), async (req, res) => {
   const item = getOr404(req.params.id);
   const { script, caption, clipOrder } = req.body;
   if (script !== undefined) item.overrides.script = script;
   if (caption !== undefined) item.overrides.caption = caption;
   // TODO: clipOrder belum memicu render ulang.
   if (clipOrder !== undefined) item.clipOrder = clipOrder;
+  await saveContent(item);
   res.json(view(item));
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   getOr404(req.params.id);
   contents.delete(req.params.id);
+  await removeContent(req.params.id);
   res.status(204).end();
 });
 
@@ -145,9 +152,10 @@ router.post('/:id/retry', (req, res) => {
   res.status(202).json({ id: item.id, status: 'menunggu' });
 });
 
-router.post('/:id/rating', validate(ratingSchema), (req, res) => {
+router.post('/:id/rating', validate(ratingSchema), async (req, res) => {
   const item = getOr404(req.params.id);
   item.rating = req.body.rating;
+  await saveContent(item);
   res.json({ id: item.id, rating: item.rating });
 });
 
