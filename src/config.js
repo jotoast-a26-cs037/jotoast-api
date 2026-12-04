@@ -17,4 +17,5 @@ export const config = {
   aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 180000,
   // Folder tujuan unggahan. Harus sama dengan SAMPLES_DIR milik jotoast-ai-service.
   uploadDir: process.env.UPLOAD_DIR || path.resolve('..', 'jotoast-ai-service', 'samples'),
+  renderServiceUrl: process.env.RENDER_SERVICE_URL || 'http://127.0.0.1:3001',
 };

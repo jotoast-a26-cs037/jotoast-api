@@ -9,13 +9,11 @@ import {
 } from '../schemas/index.js';
 import { contents, nextId } from '../data/store.js';
 import { analyzeVideo } from '../services/aiClient.js';
+import { renderContent } from '../services/renderClient.js';
 
 const router = Router();
 
-// TODO: ganti dengan URL video hasil render dari worker (jotoast-render-worker).
-const PLACEHOLDER_VIDEO_URL = 'https://storage.example.invalid/results/sample.mp4';
-
-// Menjalankan analisis di belakang layar. Status disimpan di item,
+// Menjalankan analisis lalu render di belakang layar. Status disimpan di item,
 // jadi frontend cukup polling GET /contents/:id.
 async function runAnalysis(item) {
   const runId = (item.runId += 1);
@@ -23,6 +21,7 @@ async function runAnalysis(item) {
   item.progress = 30;
   item.error = null;
   item.result = null;
+  item.videoUrl = null;
 
   // true bila item dihapus atau ada analisis yang lebih baru
   const stale = () => item.runId !== runId || contents.get(item.id) !== item;
@@ -31,6 +30,18 @@ async function runAnalysis(item) {
     const result = await analyzeVideo(item);
     if (stale()) return;
     item.result = result;
+    item.progress = 70;
+
+    // Render gagal tidak menggagalkan konten: naskah dan caption tetap tampil.
+    try {
+      const { videoUrl } = await renderContent(result.editingConcept);
+      if (stale()) return;
+      item.videoUrl = videoUrl;
+    } catch (err) {
+      console.error(`[render ${item.id}] gagal:`, err.message);
+    }
+
+    if (stale()) return;
     item.status = 'berhasil';
     item.progress = 100;
   } catch (err) {
@@ -48,7 +59,7 @@ async function runAnalysis(item) {
 function view(item) {
   const done = item.status === 'berhasil';
   const result = done
-    ? { ...item.result, videoUrl: PLACEHOLDER_VIDEO_URL, ...item.overrides }
+    ? { ...item.result, videoUrl: item.videoUrl, ...item.overrides }
     : {};
   return {
     id: item.id,
@@ -87,6 +98,7 @@ router.post('/', validate(contentInputSchema), (req, res) => {
     progress: 10,
     runId: 0,
     result: null,
+    videoUrl: null,
     error: null,
     overrides: {},
     clipOrder: null,
@@ -106,7 +118,7 @@ router.patch('/:id', validate(contentPatchSchema), (req, res) => {
   const { script, caption, clipOrder } = req.body;
   if (script !== undefined) item.overrides.script = script;
   if (caption !== undefined) item.overrides.caption = caption;
-  // TODO: clipOrder baru berpengaruh setelah render FFmpeg tersambung.
+  // TODO: clipOrder belum memicu render ulang.
   if (clipOrder !== undefined) item.clipOrder = clipOrder;
   res.json(view(item));
 });
@@ -141,10 +153,10 @@ router.post('/:id/rating', validate(ratingSchema), (req, res) => {
 
 router.get('/:id/download', (req, res, next) => {
   const item = getOr404(req.params.id);
-  if (item.status !== 'berhasil') {
-    return next(new AppError(400, 'VALIDATION_ERROR', 'Video belum selesai diproses.'));
+  if (item.status !== 'berhasil' || !item.videoUrl) {
+    return next(new AppError(400, 'VALIDATION_ERROR', 'Video belum tersedia.'));
   }
-  res.json({ downloadUrl: PLACEHOLDER_VIDEO_URL });
+  res.json({ downloadUrl: item.videoUrl });
 });
 
 export default router;
