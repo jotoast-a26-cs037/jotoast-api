@@ -8,54 +8,56 @@ import {
   ratingSchema,
 } from '../schemas/index.js';
 import { contents, nextId } from '../data/store.js';
+import { analyzeVideo } from '../services/aiClient.js';
 
 const router = Router();
 
-// Hasil contoh. TODO: ganti dengan hasil asli dari layanan AI (jotoast-ai-service)
-// dan worker render (jotoast-render-worker).
-function sampleResult(item) {
-  return {
-    category: 'promosi_menu',
-    editingConcept: {
-      clips: item.input.videoKeys.map((key, i) => ({
-        clipId: `clip_${i + 1}`,
-        sourceKey: key,
-        startSeconds: 0,
-        endSeconds: 5,
-        overlayText: i === 0 ? item.input.productName : '',
-        transition: 'fade',
-      })),
-      music: { track: 'default', volume: 0.3 },
-      totalDurationSeconds: item.input.videoKeys.length * 5,
-    },
-    script: `Contoh naskah untuk ${item.input.productName}.`,
-    caption: `Contoh caption untuk ${item.input.productName} #jotoast`,
-    videoUrl: 'https://storage.example.invalid/results/sample.mp4',
-  };
+// TODO: ganti dengan URL video hasil render dari worker (jotoast-render-worker).
+const PLACEHOLDER_VIDEO_URL = 'https://storage.example.invalid/results/sample.mp4';
+
+// Menjalankan analisis di belakang layar. Status disimpan di item,
+// jadi frontend cukup polling GET /contents/:id.
+async function runAnalysis(item) {
+  const runId = (item.runId += 1);
+  item.status = 'memproses';
+  item.progress = 30;
+  item.error = null;
+  item.result = null;
+
+  // true bila item dihapus atau ada analisis yang lebih baru
+  const stale = () => item.runId !== runId || contents.get(item.id) !== item;
+
+  try {
+    const result = await analyzeVideo(item);
+    if (stale()) return;
+    item.result = result;
+    item.status = 'berhasil';
+    item.progress = 100;
+  } catch (err) {
+    if (stale()) return;
+    console.error(`[analisis ${item.id}] gagal:`, err.message);
+    item.status = 'gagal';
+    item.progress = 0;
+    item.error = {
+      code: 'AI_SERVICE_ERROR',
+      message: 'Analisis video gagal. Silakan coba lagi.',
+    };
+  }
 }
 
-// Simulasi status berjalan: menunggu (0-3 dtk) -> memproses (3-8 dtk) -> berhasil.
 function view(item) {
-  const elapsed = Date.now() - item.startedAt;
-  let status = 'berhasil';
-  let progress = 100;
-  if (elapsed < 3000) {
-    status = 'menunggu';
-    progress = 10;
-  } else if (elapsed < 8000) {
-    status = 'memproses';
-    progress = 50;
-  }
-  const done = status === 'berhasil';
-  const result = done ? { ...sampleResult(item), ...item.overrides } : {};
+  const done = item.status === 'berhasil';
+  const result = done
+    ? { ...item.result, videoUrl: PLACEHOLDER_VIDEO_URL, ...item.overrides }
+    : {};
   return {
     id: item.id,
-    status,
-    progress,
+    status: item.status,
+    progress: item.progress,
     input: item.input,
     ...result,
     rating: item.rating,
-    error: null,
+    error: item.error,
     createdAt: item.createdAt,
   };
 }
@@ -78,12 +80,20 @@ router.post('/', validate(contentInputSchema), (req, res) => {
   const item = {
     id: nextId(),
     input: req.body,
+    instruction: null,
     startedAt: Date.now(),
     createdAt: new Date().toISOString(),
+    status: 'menunggu',
+    progress: 10,
+    runId: 0,
+    result: null,
+    error: null,
     overrides: {},
+    clipOrder: null,
     rating: null,
   };
   contents.set(item.id, item);
+  runAnalysis(item); // sengaja tidak di-await: balasan 202 langsung dikirim
   res.status(202).json({ id: item.id, status: 'menunggu' });
 });
 
@@ -96,7 +106,8 @@ router.patch('/:id', validate(contentPatchSchema), (req, res) => {
   const { script, caption, clipOrder } = req.body;
   if (script !== undefined) item.overrides.script = script;
   if (caption !== undefined) item.overrides.caption = caption;
-  if (clipOrder !== undefined) item.startedAt = Date.now(); // simulasi render ulang
+  // TODO: clipOrder baru berpengaruh setelah render FFmpeg tersambung.
+  if (clipOrder !== undefined) item.clipOrder = clipOrder;
   res.json(view(item));
 });
 
@@ -108,14 +119,17 @@ router.delete('/:id', (req, res) => {
 
 router.post('/:id/regenerate', validate(regenerateSchema), (req, res) => {
   const item = getOr404(req.params.id);
-  item.startedAt = Date.now();
+  item.instruction = req.body.instruction || null;
   item.overrides = {};
+  item.startedAt = Date.now();
+  runAnalysis(item);
   res.status(202).json({ id: item.id, status: 'menunggu' });
 });
 
 router.post('/:id/retry', (req, res) => {
   const item = getOr404(req.params.id);
   item.startedAt = Date.now();
+  runAnalysis(item);
   res.status(202).json({ id: item.id, status: 'menunggu' });
 });
 
@@ -127,10 +141,10 @@ router.post('/:id/rating', validate(ratingSchema), (req, res) => {
 
 router.get('/:id/download', (req, res, next) => {
   const item = getOr404(req.params.id);
-  if (view(item).status !== 'berhasil') {
+  if (item.status !== 'berhasil') {
     return next(new AppError(400, 'VALIDATION_ERROR', 'Video belum selesai diproses.'));
   }
-  res.json({ downloadUrl: sampleResult(item).videoUrl });
+  res.json({ downloadUrl: PLACEHOLDER_VIDEO_URL });
 });
 
 export default router;

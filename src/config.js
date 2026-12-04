@@ -13,4 +13,5 @@ export const config = {
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 100,
   authDisabled: process.env.AUTH_DISABLED === 'true',
   aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8000',
+  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 180000,
 };
