@@ -1,12 +1,14 @@
 import { Router } from 'express';
+import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { validate } from '../middleware/validate.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { presignSchema } from '../schemas/index.js';
+import { uploadMeta } from '../data/store.js';
 
 const router = Router();
 
-const ALLOWED_TYPES = [
+export const ALLOWED_TYPES = [
   'video/mp4',
   'video/quicktime',
   'video/webm',
@@ -14,10 +16,10 @@ const ALLOWED_TYPES = [
   'image/jpeg',
 ];
 
-// Kerangka: URL unggah masih palsu.
-// TODO: buat presigned URL sungguhan ke storage (Cloudflare R2 / S3 / Supabase).
+// Unggah lokal: alamat unggah menunjuk ke API ini sendiri (PUT /uploads/local/:fileKey).
+// TODO: ganti dengan presigned URL storage sungguhan (Cloudflare R2 / S3 / Supabase).
 router.post('/presign', validate(presignSchema), (req, res, next) => {
-  const { filename, contentType, sizeBytes } = req.body;
+  const { filename, contentType, sizeBytes, durationSeconds } = req.body;
   if (!ALLOWED_TYPES.includes(contentType)) {
     return next(new AppError(400, 'UNSUPPORTED_FORMAT', 'Format berkas tidak didukung.'));
   }
@@ -27,9 +29,16 @@ router.post('/presign', validate(presignSchema), (req, res, next) => {
     );
   }
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const fileKey = `uploads/${Date.now()}_${safeName}`;
+  const fileKey = `${Date.now()}_${safeName}`;
+  if (durationSeconds) uploadMeta.set(fileKey, { durationSeconds });
+
+  // Token berlaku 15 menit dan hanya sah untuk fileKey ini
+  const token = jwt.sign({ fileKey, purpose: 'upload' }, config.jwtSecret, {
+    expiresIn: '15m',
+  });
+  const base = `${req.protocol}://${req.get('host')}/api/v1`;
   res.json({
-    uploadUrl: `https://storage.example.invalid/${fileKey}`,
+    uploadUrl: `${base}/uploads/local/${encodeURIComponent(fileKey)}?token=${token}`,
     fileKey,
     expiresInSeconds: 900,
   });

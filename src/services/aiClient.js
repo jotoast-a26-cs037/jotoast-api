@@ -1,3 +1,4 @@
+import { uploadMeta } from '../data/store.js';
 import { config } from '../config.js';
 
 // Memanggil layanan AI (jotoast-ai-service) untuk menyusun konsep editing.
@@ -16,8 +17,14 @@ export async function analyzeVideo(item) {
       videoStyle: input.videoStyle,
       videoKeys: input.videoKeys,
     },
-    // clipId dibuat urut: c1, c2, ... (sama dengan yang dipakai layanan AI)
-    clips: input.videoKeys.map((key, i) => ({ clipId: `c${i + 1}`, fileKey: key })),
+    // clipId dibuat urut: c1, c2, ... Durasi (bila diketahui dari unggahan)
+    // dikirim supaya layanan AI membatasi potongan sesuai durasi video.
+    clips: input.videoKeys.map((key, i) => {
+      const clip = { clipId: `c${i + 1}`, fileKey: key };
+      const meta = uploadMeta.get(key);
+      if (meta?.durationSeconds) clip.durationSeconds = meta.durationSeconds;
+      return clip;
+    }),
   };
   if (item.instruction) body.instruction = item.instruction;
 

@@ -2,6 +2,9 @@
 // TODO: ganti dengan database (Neon/PostgreSQL) saat skema tabel sudah disepakati.
 export const contents = new Map();
 
+// Metadata unggahan (durasi) per fileKey. Dipakai agar layanan AI punya batas durasi klip.
+export const uploadMeta = new Map();
+
 export const settings = {
   logoKey: null,
   slogan: '',

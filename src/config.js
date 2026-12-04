@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import path from 'node:path';
 
 export const config = {
   port: Number(process.env.PORT) || 3000,
@@ -14,4 +15,6 @@ export const config = {
   authDisabled: process.env.AUTH_DISABLED === 'true',
   aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8000',
   aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 180000,
+  // Folder tujuan unggahan. Harus sama dengan SAMPLES_DIR milik jotoast-ai-service.
+  uploadDir: process.env.UPLOAD_DIR || path.resolve('..', 'jotoast-ai-service', 'samples'),
 };
