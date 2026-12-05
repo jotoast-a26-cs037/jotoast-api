@@ -39,7 +39,7 @@ async function runAnalysis(item) {
     try {
       const { videoUrl } = await renderContent(result.editingConcept, {
         contentId: item.id,
-        category: result.category || item.input.contentType,
+        category: item.input.contentType || result.category,
         productName: item.input.productName,
       });
       if (stale()) return;
