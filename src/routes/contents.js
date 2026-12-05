@@ -37,7 +37,11 @@ async function runAnalysis(item) {
 
     // Render gagal tidak menggagalkan konten: naskah dan caption tetap tampil.
     try {
-      const { videoUrl } = await renderContent(result.editingConcept);
+      const { videoUrl } = await renderContent(result.editingConcept, {
+        contentId: item.id,
+        category: result.category || item.input.contentType,
+        productName: item.input.productName,
+      });
       if (stale()) return;
       item.videoUrl = videoUrl;
     } catch (err) {

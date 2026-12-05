@@ -6,10 +6,13 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { ALLOWED_TYPES } from './uploads.js';
+import { storageEnabled, uploadObject, uploadObjectPath } from '../services/storage.js';
 
 const router = Router();
 
 // Publik (tanpa login), tetapi wajib membawa token dari /uploads/presign.
+// Berkas disimpan di folder lokal (dibaca layanan AI) dan, bila Supabase aktif,
+// juga diunggah ke Supabase Storage (dibaca render worker).
 router.put(
   '/:fileKey',
   express.raw({ type: () => true, limit: `${config.maxUploadMb}mb` }),
@@ -34,6 +37,15 @@ router.put(
       }
       await fs.mkdir(config.uploadDir, { recursive: true });
       await fs.writeFile(path.join(config.uploadDir, fileKey), req.body);
+
+      if (storageEnabled()) {
+        try {
+          await uploadObject(uploadObjectPath(fileKey), req.body, type);
+        } catch (err) {
+          console.error('[storage] gagal unggah:', err.message);
+          throw new AppError(502, 'STORAGE_ERROR', 'Gagal menyimpan video ke penyimpanan.');
+        }
+      }
       res.status(200).json({ fileKey });
     } catch (err) {
       next(err);
