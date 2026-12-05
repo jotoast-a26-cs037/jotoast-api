@@ -10,7 +10,7 @@ export function requireAuth(req, res, next) {
     return next(new AppError(401, 'UNAUTHORIZED', 'Silakan masuk terlebih dahulu.'));
   }
   try {
-    req.user = jwt.verify(token, config.jwtSecret);
+    req.user = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
     next();
   } catch {
     next(new AppError(401, 'UNAUTHORIZED', 'Sesi tidak valid atau sudah berakhir.'));
