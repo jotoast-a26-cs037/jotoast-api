@@ -19,3 +19,20 @@ export const config = {
   uploadDir: process.env.UPLOAD_DIR || path.resolve('..', 'jotoast-ai-service', 'samples'),
   renderServiceUrl: process.env.RENDER_SERVICE_URL || 'http://127.0.0.1:3001',
 };
+// Pengaman startup: tolak jalan kalau pengaturan login berbahaya.
+const SECRET_BAWAAN = ['dev-secret-ganti-di-env', 'ganti-dengan-string-acak-panjang'];
+if (config.authDisabled) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('AUTH_DISABLED=true tidak boleh dipakai saat NODE_ENV=production.');
+  }
+} else {
+  if (SECRET_BAWAAN.includes(config.jwtSecret) || config.jwtSecret.length < 32) {
+    throw new Error('JWT_SECRET belum diisi dengan benar (minimal 32 karakter dan bukan nilai bawaan).');
+  }
+  const lemah = config.ownerUsers.some(
+    (u) => !u.username || !u.password || u.password === 'password123' || u.password.includes('ganti-password'),
+  );
+  if (lemah) {
+    throw new Error('OWNER_USERS kosong atau masih memakai password bawaan.');
+  }
+}
