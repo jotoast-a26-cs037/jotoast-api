@@ -78,7 +78,7 @@ openapi.yaml    kontrak API, dipakai Swagger
 - `price` belum bisa dikirim lewat API (tidak ada di `contentInputSchema`), jadi lencana harga belum aktif.
 - `clipOrder` baru disimpan dan belum memicu render ulang.
 - Password masih dari `OWNER_USERS` di `.env`, belum di-hash dan belum memakai tabel pengguna.
-- Data konten disimpan di Postgres (Supabase) jika `DATABASE_URL` diisi. Jika kosong, data hanya di memori dan hilang saat server berhenti. Proses yang terputus saat server mati ditandai `gagal` agar bisa dicoba ulang.
+- Data konten disimpan di Postgres (Neon) jika `DATABASE_URL` diisi. Jika kosong, data hanya di memori dan hilang saat server berhenti. Proses yang terputus saat server mati ditandai `gagal` agar bisa dicoba ulang.
 - Video disimpan di Supabase Storage jika `SUPABASE_URL` dan `SUPABASE_SERVICE_KEY` diisi. Jika kosong, aplikasi memakai folder lokal (`UPLOAD_DIR`).
 - Deploy: belum dilakukan, aplikasi dijalankan lokal.
 
