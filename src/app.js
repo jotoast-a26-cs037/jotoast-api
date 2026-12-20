@@ -12,6 +12,7 @@ import { notFound, errorHandler } from './middleware/errorHandler.js';
 import { config } from './config.js';
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Dokumentasi API (Swagger UI). Dipasang sebelum helmet() karena CSP bawaan helmet
 // memblokir skrip inline milik Swagger UI. Halaman ini hanya berisi kontrak, tanpa data pengguna.
